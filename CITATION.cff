@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Swarm Lab in teaching, outreach, or publication, please cite this software."
+title: "Swarm Lab: A Browser-Based Genetic Algorithm Learning Activity"
+authors:
+  - family-names: "Al Bataineh"
+    given-names: "Ali"
+version: "1.0.0"
+date-released: "2026-07-04"
+license: "MIT"
+repository-code: "https://github.com/aalbata/swarm-lab"
+keywords:
+  - genetic algorithm
+  - evolutionary optimization
+  - artificial intelligence education
+  - browser-based simulation
+  - engineering education

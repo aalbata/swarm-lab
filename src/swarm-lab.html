@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Swarm Lab — Evolve a Rocket Swarm</title>
+<style>
+ :root{
+  --void:#0B1026; --void-2:#0E1430; --panel:#141A3C; --panel-2:#1B2350;
+  --line:rgba(138,144,192,0.20); --line-soft:rgba(138,144,192,0.10);
+  --ink:#EAECFB; --muted:#9AA0D0; --muted-2:#6E76A8;
+  --beacon:#49E3C0; --ember:#FF7A6B; --spark:#FFD35A;
+  --danger:#3C4577; --danger-edge:#565FA0;
+  --font-body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  --r:14px;
+ }
+ *{box-sizing:border-box}
+ html,body{margin:0}
+ body{
+  background:
+   radial-gradient(1200px 700px at 80% -10%, #1a2350 0%, rgba(26,35,80,0) 60%),
+   radial-gradient(900px 600px at -10% 110%, #17204a 0%, rgba(23,32,74,0) 55%),
+   var(--void);
+  color:var(--ink); font-family:var(--font-body);
+  -webkit-font-smoothing:antialiased; line-height:1.5;
+  padding:22px;
+ }
+ .app{max-width:1200px;margin:0 auto}
+
+ header{margin:4px 2px 20px}
+ .eyebrow{
+  font-family:var(--font-mono); font-size:12px; letter-spacing:.28em;
+  text-transform:uppercase; color:var(--beacon); margin:0 0 8px;
+ }
+ h1{
+  font-size:clamp(28px,4.6vw,44px); line-height:1.02; margin:0;
+  letter-spacing:-.02em; font-weight:800;
+ }
+ h1 .em{color:var(--spark)}
+ .sub{color:var(--muted); max-width:60ch; margin:12px 0 0; font-size:15px}
+
+ .stage{display:grid; grid-template-columns:minmax(0,1fr) 384px; gap:20px; align-items:start}
+ @media (max-width:920px){ .stage{grid-template-columns:1fr} }
+
+ /* ---------- Arena ---------- */
+ .arena-wrap{
+  position:relative; width:100%; aspect-ratio:1/1;
+  border:1px solid var(--line); border-radius:var(--r);
+  background:linear-gradient(180deg,#0a0f28,#0c1230);
+  overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.35), inset 0 0 60px rgba(0,0,0,.35);
+ }
+ canvas#arena{display:block; width:100%; height:100%}
+ .chip{
+  position:absolute; top:12px; left:12px; z-index:3;
+  display:flex; gap:8px; align-items:center;
+  font-family:var(--font-mono); font-size:12px; letter-spacing:.04em;
+  background:rgba(10,15,40,.72); border:1px solid var(--line);
+  padding:7px 11px; border-radius:999px; color:var(--muted); backdrop-filter:blur(6px);
+ }
+ .dot{width:8px;height:8px;border-radius:50%;background:var(--ember);box-shadow:0 0 10px var(--ember)}
+ .dot.solved{background:var(--beacon);box-shadow:0 0 10px var(--beacon)}
+ .dot.idle{background:var(--muted-2);box-shadow:none}
+ .legend{
+  position:absolute; bottom:12px; left:12px; right:12px; z-index:3;
+  display:flex; gap:14px; flex-wrap:wrap;
+  font-family:var(--font-mono); font-size:11px; color:var(--muted);
+  background:rgba(10,15,40,.55); border:1px solid var(--line-soft);
+  padding:8px 11px; border-radius:10px; backdrop-filter:blur(6px);
+ }
+ .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+ .celebrate{
+  position:absolute; inset:0; z-index:4; display:none;
+  place-items:center; text-align:center; pointer-events:none;
+  background:radial-gradient(circle at 50% 42%, rgba(73,227,192,.16), rgba(11,16,38,0) 55%);
+ }
+ .celebrate.show{display:grid; animation:fade .5s ease}
+ .celebrate .big{font-size:clamp(30px,6vw,56px); font-weight:800; color:var(--beacon); letter-spacing:-.02em}
+ .celebrate .small{font-family:var(--font-mono); color:var(--ink); margin-top:4px}
+ @keyframes fade{from{opacity:0}to{opacity:1}}
+
+ /* ---------- Panel ---------- */
+ .panel{display:flex;flex-direction:column;gap:16px}
+ .card{background:var(--panel); border:1px solid var(--line); border-radius:var(--r); padding:16px 16px 18px}
+ .card h2{
+  margin:0 0 3px; font-size:12px; letter-spacing:.2em; text-transform:uppercase;
+  font-family:var(--font-mono); color:var(--muted);
+ }
+ .card .hint{color:var(--muted-2); font-size:12px; margin:0 0 14px}
+
+ .field{margin:14px 0}
+ .field:first-of-type{margin-top:6px}
+ .field .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+ .field label{font-size:14px;font-weight:600;color:var(--ink)}
+ .field .val{font-family:var(--font-mono); font-size:14px; color:var(--spark)}
+ .field .exp{font-size:12px; color:var(--muted-2); margin:5px 0 8px}
+ input[type=range]{
+  -webkit-appearance:none; appearance:none; width:100%; height:6px; border-radius:999px;
+  background:linear-gradient(90deg,var(--beacon) var(--fill,40%), var(--panel-2) var(--fill,40%));
+  outline:none; cursor:pointer;
+ }
+ input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; width:18px;height:18px;border-radius:50%;
+  background:var(--ink); border:3px solid var(--void-2);
+  box-shadow:0 2px 6px rgba(0,0,0,.5); cursor:pointer;
+ }
+ input[type=range]::-moz-range-thumb{
+  width:18px;height:18px;border-radius:50%;background:var(--ink);
+  border:3px solid var(--void-2); box-shadow:0 2px 6px rgba(0,0,0,.5); cursor:pointer;
+ }
+ input[type=range]:focus-visible{box-shadow:0 0 0 3px rgba(73,227,192,.4)}
+
+ .seg{display:flex; gap:6px; flex-wrap:wrap}
+ .seg button, select, input[type=number], input[type=text]{
+  font-family:var(--font-body); font-size:13px; color:var(--ink);
+  background:var(--panel-2); border:1px solid var(--line); border-radius:9px;
+  padding:8px 10px; cursor:pointer;
+ }
+ select{width:100%}
+ input[type=number],input[type=text]{cursor:text}
+ .seg button{flex:1; min-width:44px; font-weight:600}
+ .seg button[aria-pressed=true]{background:var(--beacon); color:#062018; border-color:var(--beacon)}
+ button:focus-visible, select:focus-visible, input:focus-visible{outline:none; box-shadow:0 0 0 3px rgba(73,227,192,.4)}
+
+ .controls{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+ .btn{
+  font-family:var(--font-body); font-weight:700; font-size:14px;
+  padding:12px; border-radius:11px; border:1px solid var(--line);
+  background:var(--panel-2); color:var(--ink); cursor:pointer; transition:transform .06s ease, background .15s;
+ }
+ .btn:hover{background:#232c60}
+ .btn:active{transform:translateY(1px)}
+ .btn.primary{grid-column:1 / -1; background:var(--beacon); color:#052018; border-color:var(--beacon); font-size:15px}
+ .btn.primary:hover{background:#5cebca}
+
+ .telem{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:4px}
+ .stat{background:var(--panel-2); border:1px solid var(--line-soft); border-radius:11px; padding:11px 12px}
+ .stat .k{font-family:var(--font-mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted-2)}
+ .stat .v{font-family:var(--font-mono); font-size:20px; margin-top:3px; color:var(--ink)}
+ #spark{display:block; width:100%; height:64px; margin-top:12px; border-radius:8px; background:var(--void-2); border:1px solid var(--line-soft)}
+
+ /* ---------- Score ---------- */
+ .scorecard{background:linear-gradient(180deg,#161d44,#12183a); border-color:rgba(255,211,90,.25)}
+ .score-big{font-family:var(--font-mono); font-size:clamp(38px,9vw,60px); font-weight:700; color:var(--spark); line-height:1; letter-spacing:-.02em}
+ .score-big.pulse{animation:pop .45s ease}
+ @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.06)}100%{transform:scale(1)}}
+ .score-note{color:var(--muted); font-size:13px; margin-top:6px; min-height:19px}
+ .best-row{display:flex; justify-content:space-between; margin-top:14px; font-size:13px; color:var(--muted); font-family:var(--font-mono)}
+ .best-row b{color:var(--ink)}
+ .record{display:flex; gap:8px; margin-top:14px}
+ .record input{flex:1}
+ .lb{margin-top:12px; font-family:var(--font-mono); font-size:13px}
+ .lb ol{margin:6px 0 0; padding-left:0; list-style:none}
+ .lb li{display:flex; justify-content:space-between; gap:10px; padding:6px 8px; border-radius:7px}
+ .lb li:nth-child(odd){background:rgba(138,144,192,.06)}
+ .lb .rank{color:var(--muted-2); width:22px}
+ .lb .nm{flex:1; color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+ .lb .sc{color:var(--spark)}
+ .lb .empty{color:var(--muted-2); padding:6px 2px}
+ .lb .lead .sc{font-weight:700}
+ .lb-actions{display:flex; justify-content:flex-end; margin-top:6px}
+ .ghost{background:none; border:none; color:var(--muted-2); font-size:12px; cursor:pointer; padding:4px}
+ .ghost:hover{color:var(--ember)}
+
+ details.explain{border:1px solid var(--line); border-radius:var(--r); background:var(--panel); padding:0 16px}
+ details.explain summary{cursor:pointer; padding:14px 0; font-weight:600; font-size:14px; list-style:none; color:var(--ink)}
+ details.explain summary::-webkit-details-marker{display:none}
+ details.explain summary::after{content:"+"; float:right; color:var(--beacon); font-family:var(--font-mono)}
+ details.explain[open] summary::after{content:"–"}
+ details.explain .body{padding:0 0 16px; color:var(--muted); font-size:13.5px}
+ details.explain .body b{color:var(--ink)}
+ details.explain ol{padding-left:18px; margin:8px 0}
+ details.explain li{margin:5px 0}
+
+ .note{font-size:12px; color:var(--muted-2); margin-top:8px; line-height:1.45}
+ .note b{color:var(--beacon)}
+
+ @media (prefers-reduced-motion: reduce){
+  *{animation:none !important; transition:none !important}
+ }
+</style>
+</head>
+<body>
+<div class="app">
+ <header>
+  <p class="eyebrow">Genetic Algorithm · Interactive Lab</p>
+  <h1>Swarm Lab — teach a swarm of rockets to <span class="em">reach the beacon</span></h1>
+  <p class="sub">Nobody programs the flight path. You set the <em>rules of evolution</em>, and a swarm of rockets discovers the route on its own — generation by generation. Whoever reaches the beacon in the fewest generations wins.</p>
+ </header>
+
+ <div class="stage">
+  <!-- ARENA -->
+  <div class="arena-wrap" id="arenaWrap">
+   <div class="chip"><span class="dot idle" id="statusDot"></span><span id="statusText">Ready — press Launch</span></div>
+   <canvas id="arena"></canvas>
+   <div class="legend">
+    <span><i style="background:var(--beacon)"></i>Beacon (goal)</span>
+    <span><i style="background:var(--ember)"></i>Rocket (far)</span>
+    <span><i style="background:var(--spark)"></i>Rocket (close)</span>
+    <span><i style="background:var(--danger-edge)"></i>Obstacle</span>
+   </div>
+   <div class="celebrate" id="celebrate">
+    <div>
+     <div class="big">Beacon reached!</div>
+     <div class="small" id="celebrateSub"></div>
+    </div>
+   </div>
+  </div>
+
+  <!-- PANEL -->
+  <div class="panel">
+
+   <!-- SCORE -->
+   <div class="card scorecard">
+    <h2>Team score</h2>
+    <p class="hint">Higher is better. Any solve beats any non-solve.</p>
+    <div class="score-big" id="scoreBig">0</div>
+    <div class="score-note" id="scoreNote">Launch the swarm to score.</div>
+    <div class="best-row"><span>Best this session: <b id="sessionBest">0</b></span><span>Attempts: <b id="attempts">0</b></span></div>
+    <div class="record">
+     <input type="text" id="teamName" placeholder="Team name" maxlength="18" />
+     <button class="btn" id="recordBtn" style="flex:0 0 auto">Record</button>
+    </div>
+    <div class="lb">
+     <ol id="lbList"><li class="empty">No scores recorded yet.</li></ol>
+     <div class="lb-actions"><button class="ghost" id="clearLb">Clear board</button></div>
+    </div>
+   </div>
+
+   <!-- EVOLUTION LAB -->
+   <div class="card">
+    <h2>Evolution Lab</h2>
+    <p class="hint">These are your knobs. Changing one starts a fresh attempt.</p>
+
+    <div class="field" data-key="popSize" data-min="10" data-max="400" data-step="10">
+     <div class="top"><label for="popSize">Swarm size</label><span class="val" id="popSizeVal"></span></div>
+     <p class="exp">Rockets that try each generation. More explorers cover more ground — but real labs have limited compute.</p>
+     <input type="range" id="popSize" />
+    </div>
+
+    <div class="field" data-key="mutationRate" data-min="0" data-max="0.2" data-step="0.005" data-pct="1">
+     <div class="top"><label for="mutationRate">Mutation rate</label><span class="val" id="mutationRateVal"></span></div>
+     <p class="exp">Chance each move gets randomly rewired. Too low, the swarm never finds new paths; too high, it never settles. The explore-vs-exploit dial.</p>
+     <input type="range" id="mutationRate" />
+    </div>
+
+    <div class="field" data-key="lifespan" data-min="60" data-max="400" data-step="10">
+     <div class="top"><label for="lifespan">Fuel (moves per rocket)</label><span class="val" id="lifespanVal"></span></div>
+     <p class="exp">How many moves each rocket makes before its life ends. Too little can't reach the beacon; too much wastes moves and slows learning.</p>
+     <input type="range" id="lifespan" />
+    </div>
+
+    <div class="field" data-key="maxGens" data-min="10" data-max="100" data-step="5">
+     <div class="top"><label for="maxGens">Generations (your budget)</label><span class="val" id="maxGensVal"></span></div>
+     <p class="exp">Rounds of breed-and-improve you get. Solve it in as few generations as you can.</p>
+     <input type="range" id="maxGens" />
+    </div>
+
+    <div class="field" data-key="elite" data-min="0" data-max="20" data-step="1">
+     <div class="top"><label for="elite">Elite survivors</label><span class="val" id="eliteVal"></span></div>
+     <p class="exp">Top rockets copied into the next generation unchanged, so the best ideas aren't lost to mutation.</p>
+     <input type="range" id="elite" />
+    </div>
+   </div>
+
+   <!-- MISSION -->
+   <div class="card">
+    <h2>Mission setup</h2>
+    <p class="hint">Instructor: give every team the same map + seed.</p>
+    <div class="field" style="margin-top:6px">
+     <div class="top"><label for="level">Map</label></div>
+     <select id="level">
+      <option value="1">1 · Open Space (warm-up)</option>
+      <option value="2">2 · The Wall (find the gap)</option>
+      <option value="3">3 · Asteroid Field (seeded)</option>
+      <option value="4">4 · Dense Field (hard)</option>
+     </select>
+    </div>
+    <div class="field">
+     <div class="top"><label for="seed">Map seed</label><span class="val" id="seedShow"></span></div>
+     <div class="seg">
+      <input type="number" id="seed" style="flex:2" min="1" max="99999" />
+      <button id="randSeed" style="flex:1">Random</button>
+     </div>
+     <p class="note">Same seed = identical map for every team. <b>Fair rule:</b> keep the map fixed for a round and take each team's best of ~3 attempts.</p>
+    </div>
+   </div>
+
+   <!-- RUN CONTROLS -->
+   <div class="card">
+    <h2>Run</h2>
+    <div class="controls" style="margin-top:8px">
+     <button class="btn primary" id="launch">Launch evolution</button>
+     <button class="btn" id="reset">Reset attempt</button>
+     <button class="btn" id="skip">Skip to end</button>
+    </div>
+    <div class="field" style="margin:16px 0 0">
+     <div class="top"><label>Speed</label></div>
+     <div class="seg" id="speedSeg">
+      <button data-spf="1" aria-pressed="false">1×</button>
+      <button data-spf="3" aria-pressed="true">3×</button>
+      <button data-spf="10" aria-pressed="false">10×</button>
+     </div>
+    </div>
+    <div class="telem">
+     <div class="stat"><div class="k">Generation</div><div class="v" id="tGen">—</div></div>
+     <div class="stat"><div class="k">Alive</div><div class="v" id="tAlive">—</div></div>
+     <div class="stat"><div class="k">Closest ever</div><div class="v" id="tClose">—</div></div>
+     <div class="stat"><div class="k">Status</div><div class="v" id="tStatus" style="font-size:14px">Idle</div></div>
+    </div>
+    <canvas id="spark" aria-hidden="true"></canvas>
+    <p class="note" style="margin-top:6px">The graph shows the swarm's closest approach each generation — watch it climb toward the beacon line as evolution works.</p>
+   </div>
+
+   <details class="explain">
+    <summary>What am I actually tuning?</summary>
+    <div class="body">
+     <p>Each rocket carries <b>DNA</b>: a list of tiny thrusts, one per move. Every generation:</p>
+     <ol>
+      <li>Each rocket flies its DNA.</li>
+      <li>Rockets that get <b>closer to the beacon</b> score higher.</li>
+      <li>High scorers become <b>parents</b>.</li>
+      <li>Children mix both parents' DNA, plus a few random <b>mutations</b>.</li>
+     </ol>
+     <p>Repeat, and the swarm evolves toward the goal — no one wrote the path; evolution found it. This is a <b>genetic algorithm</b>, one of the classic ideas in AI. Winning is about balancing exploration (mutation, swarm size) against your limited budget of generations.</p>
+    </div>
+   </details>
+
+  </div>
+ </div>
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+  Swarm Lab — a genetic algorithm you can play with.
+  Pure vanilla JS + <canvas>. No external files (works offline).
+  Everything runs in a normalized [0,1] x [0,1] arena so scores
+  are identical on any screen size.
+  ============================================================ */
+
+// ---- Fixed arena geometry (normalized coords) ----
+const PAD  = { x: 0.5, y: 0.90 };  // launch pad (all rockets start here)
+const BEACON = { x: 0.5, y: 0.09, r: 0.028 }; // the goal
+const START_DIST = Math.hypot(PAD.x - BEACON.x, PAD.y - BEACON.y);
+
+// ---- Colors (kept in sync with the CSS variables) ----
+const COL = {
+ obstacle:"#3C4577", obstacleEdge:"#565FA0",
+ beacon:"#49E3C0", ember:"#FF7A6B", spark:"#FFD35A",
+ pad:"#565FA0", star:"rgba(200,205,255,0.45)", crashed:"#3a4170"
+};
+
+// ---- Tunable state + defaults ----
+const state = {
+ popSize:120, mutationRate:0.02, lifespan:160, maxGens:40, elite:3,
+ level:2, seed:42,
+ maxForce:0.0006, maxSpeed:0.013,
+ stepsPerFrame:3,
+ // runtime
+ obstacles:[], bestDistEver:Infinity, solvedGen:null,
+ attempts:0, sessionBest:0, sessionBestSolved:false
+};
+
+// ---- Runtime engine vars ----
+let pop, stepCount = 0;
+let running = false, finished = false, attemptCounted = false;
+let history = [];    // closest distance per generation (for the sparkline)
+let raf = null;
+
+// ---- Seeded RNG (mulberry32) for reproducible maps ----
+function mulberry32(a){
+ return function(){
+  a |= 0; a = a + 0x6D2B79F5 | 0;
+  let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+ };
+}
+
+// ---- Build a map from (level, seed) ----
+function buildObstacles(level, seed){
+ const rnd = mulberry32((seed * 2654435761) >>> 0 || 123456789);
+ const O = [];
+ if(level === 1){
+  // Open Space — no obstacles, a warm-up to feel out the sliders
+ } else if(level === 2){
+  // The Wall — one horizontal barrier with a single seeded gap to find
+  const t = 0.05, gap = 0.12;
+  let gx = 0.12 + rnd() * 0.64;        // gap left edge in [0.12, 0.76]
+  gx = Math.min(Math.max(gx, 0.12), 1 - 0.12 - gap);
+  O.push({x:0,    y:0.5 - t/2, w:gx,      h:t});
+  O.push({x:gx + gap, y:0.5 - t/2, w:1 - (gx+gap), h:t});
+ } else if(level === 3){
+  // Asteroid Field — scattered rectangles, still a solvable path
+  for(let i=0;i<6;i++){
+   const w = 0.08 + rnd()*0.11, h = 0.04 + rnd()*0.035;
+   const x = 0.06 + rnd()*(0.88 - w);
+   const y = 0.22 + rnd()*0.56;       // clear of pad (0.90) and beacon (0.09)
+   O.push({x, y, w, h});
+  }
+ } else {
+  // Dense Field — the hard tier: more, larger obstacles
+  for(let i=0;i<9;i++){
+   const w = 0.09 + rnd()*0.12, h = 0.045 + rnd()*0.04;
+   const x = 0.05 + rnd()*(0.90 - w);
+   const y = 0.18 + rnd()*0.62;
+   O.push({x, y, w, h});
+  }
+ }
+ return O;
+}
+
+// ---- DNA: a sequence of thrust vectors ----
+class DNA{
+ constructor(genes){ this.genes = genes || DNA.random(state.lifespan); }
+ static randVec(){
+  const a = Math.random()*Math.PI*2, m = Math.random()*state.maxForce;
+  return { x: Math.cos(a)*m, y: Math.sin(a)*m };
+ }
+ static random(n){
+  const g = new Array(n);
+  for(let i=0;i<n;i++) g[i] = DNA.randVec();
+  return g;
+ }
+ crossover(partner){
+  const n = this.genes.length, g = new Array(n);
+  const mid = (Math.random()*n) | 0;
+  for(let i=0;i<n;i++) g[i] = (i > mid) ? this.genes[i] : partner.genes[i];
+  return new DNA(g);
+ }
+ mutate(rate){
+  for(let i=0;i<this.genes.length;i++){
+   if(Math.random() < rate) this.genes[i] = DNA.randVec();
+  }
+ }
+ clone(){ return new DNA(this.genes.slice()); }
+}
+
+// ---- Rocket ----
+class Rocket{
+ constructor(dna){
+  this.pos = { x:PAD.x, y:PAD.y };
+  this.vel = { x:0, y:0 };
+  this.dna = dna || new DNA();
+  this.step = 0;
+  this.completed = false;
+  this.crashed = false;
+  this.completedStep = state.lifespan;
+  this.minDist = START_DIST;
+  this.dist = START_DIST;
+  this.trail = [];
+  this.fitness = 0;
+ }
+ tick(){
+  if(this.completed || this.crashed) return;
+  const g = this.dna.genes[this.step] || {x:0,y:0};
+  this.vel.x += g.x; this.vel.y += g.y;
+  const sp = Math.hypot(this.vel.x, this.vel.y);
+  if(sp > state.maxSpeed){ this.vel.x *= state.maxSpeed/sp; this.vel.y *= state.maxSpeed/sp; }
+  this.pos.x += this.vel.x; this.pos.y += this.vel.y;
+
+  if(TRAILS){ this.trail.push({x:this.pos.x, y:this.pos.y}); if(this.trail.length>10) this.trail.shift(); }
+
+  const d = Math.hypot(this.pos.x - BEACON.x, this.pos.y - BEACON.y);
+  this.dist = d;
+  if(d < this.minDist) this.minDist = d;
+  if(d < BEACON.r){ this.completed = true; this.completedStep = this.step; }
+
+  if(this.pos.x<0 || this.pos.x>1 || this.pos.y<0 || this.pos.y>1) this.crashed = true;
+  for(const o of state.obstacles){
+   if(this.pos.x>o.x && this.pos.x<o.x+o.w && this.pos.y>o.y && this.pos.y<o.y+o.h){ this.crashed = true; break; }
+  }
+  this.step++;
+ }
+ calcFitness(){
+  let f = 1 / (this.minDist + 1e-3);      // closer approach => higher
+  if(this.completed){ f *= 4; f += (state.lifespan - this.completedStep)/state.lifespan * 2; }
+  if(this.crashed && !this.completed) f *= 0.25; // discourage hitting walls
+  this.fitness = f;
+ }
+}
+
+// ---- Population ----
+class Population{
+ constructor(){
+  this.rockets = [];
+  for(let i=0;i<state.popSize;i++) this.rockets.push(new Rocket());
+  this.gen = 1;
+ }
+ everyoneDone(){
+  for(const r of this.rockets) if(!r.completed && !r.crashed) return false;
+  return true;
+ }
+}
+
+let TRAILS = true; // toggled off automatically for big swarms
+
+function pickParent(rockets, norm, sum){
+ if(sum <= 0) return rockets[(Math.random()*rockets.length)|0];
+ let r = Math.random()*sum;
+ for(let i=0;i<rockets.length;i++){ r -= norm[i]; if(r <= 0) return rockets[i]; }
+ return rockets[rockets.length-1];
+}
+
+// One physics tick for the whole swarm; ends the generation when due.
+function tick(){
+ for(const r of pop.rockets) r.tick();
+ stepCount++;
+ if(stepCount >= state.lifespan || pop.everyoneDone()) endGeneration();
+}
+
+function endGeneration(){
+ let maxF = 0, minD = Infinity, anyComplete = false;
+ for(const r of pop.rockets){
+  r.calcFitness();
+  if(r.fitness > maxF) maxF = r.fitness;
+  if(r.minDist < minD) minD = r.minDist;
+  if(r.completed) anyComplete = true;
+ }
+ if(minD < state.bestDistEver) state.bestDistEver = minD;
+ if(anyComplete && state.solvedGen === null) state.solvedGen = pop.gen;
+ history.push(minD);
+
+ // ---- reproduction ----
+ const norm = new Array(pop.rockets.length);
+ let sum = 0;
+ for(let i=0;i<pop.rockets.length;i++){
+  const v = maxF > 0 ? Math.pow(pop.rockets[i].fitness / maxF, 2) : 0; // squared => selection pressure
+  norm[i] = v; sum += v;
+ }
+ const next = [];
+ if(state.elite > 0){
+  const sorted = [...pop.rockets].sort((a,b)=>b.fitness - a.fitness);
+  for(let i=0;i<state.elite && i<sorted.length;i++) next.push(new Rocket(sorted[i].dna.clone()));
+ }
+ while(next.length < state.popSize){
+  const pa = pickParent(pop.rockets, norm, sum);
+  const pb = pickParent(pop.rockets, norm, sum);
+  const child = pa.dna.crossover(pb.dna);
+  child.mutate(state.mutationRate);
+  next.push(new Rocket(child));
+ }
+ pop.rockets = next;
+ pop.gen++;
+ stepCount = 0;
+
+ updateScore(false);
+ updateTelemetry();
+ drawSpark();
+
+ if(state.solvedGen !== null || pop.gen > state.maxGens) finishRun();
+}
+
+function finishRun(){
+ running = false;
+ finished = true;
+ updateScore(true);
+ updateTelemetry();
+ updateControls();
+ if(state.solvedGen !== null){
+  const sub = document.getElementById("celebrateSub");
+  sub.textContent = "Solved in generation " + state.solvedGen + " · score " + computeScore().toLocaleString();
+  const c = document.getElementById("celebrate");
+  c.classList.add("show");
+  setTimeout(()=>c.classList.remove("show"), 2600);
+ }
+}
+
+// ---- Scoring: any solve (>=100000) always beats any non-solve (<90000) ----
+function computeScore(){
+ if(state.solvedGen !== null){
+  const remain = Math.max(0, state.maxGens - state.solvedGen);
+  return 100000 + Math.round(50000 * (remain / state.maxGens));
+ }
+ const progress = Math.min(1, Math.max(0, 1 - state.bestDistEver / START_DIST));
+ return Math.round(90000 * progress);
+}
+
+/* ================= RENDERING ================= */
+const canvas = document.getElementById("arena");
+const ctx = canvas.getContext("2d");
+let side = 600;
+const STARS = (()=>{ const r = mulberry32(7); const a=[]; for(let i=0;i<70;i++) a.push({x:r(), y:r(), s:r()*1.4+0.3, o:r()*0.5+0.2}); return a; })();
+
+function resizeCanvas(){
+ const rect = document.getElementById("arenaWrap").getBoundingClientRect();
+ const dpr = Math.min(2, window.devicePixelRatio || 1);
+ side = Math.max(240, rect.width);
+ canvas.width = side * dpr;
+ canvas.height = side * dpr;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ render();
+}
+
+function lerpColor(a, b, t){
+ const ah=parseInt(a.slice(1),16), bh=parseInt(b.slice(1),16);
+ const ar=ah>>16, ag=(ah>>8)&255, ab=ah&255;
+ const br=bh>>16, bg=(bh>>8)&255, bb=bh&255;
+ const r=Math.round(ar+(br-ar)*t), g=Math.round(ag+(bg-ag)*t), bl=Math.round(ab+(bb-ab)*t);
+ return "rgb("+r+","+g+","+bl+")";
+}
+function rrect(x,y,w,h,r){
+ if(ctx.roundRect){ ctx.beginPath(); ctx.roundRect(x,y,w,h,r); }
+ else { ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+}
+
+function render(){
+ const S = side;
+ ctx.clearRect(0,0,S,S);
+
+ // stars
+ for(const st of STARS){ ctx.globalAlpha = st.o; ctx.fillStyle = COL.star; ctx.fillRect(st.x*S, st.y*S, st.s, st.s); }
+ ctx.globalAlpha = 1;
+
+ // obstacles
+ for(const o of state.obstacles){
+  ctx.fillStyle = COL.obstacle;
+  rrect(o.x*S, o.y*S, o.w*S, o.h*S, 5); ctx.fill();
+  ctx.fillStyle = COL.obstacleEdge;
+  rrect(o.x*S, o.y*S, o.w*S, Math.min(4, o.h*S), 5); ctx.fill();
+ }
+
+ // launch pad
+ ctx.fillStyle = COL.pad;
+ rrect((PAD.x-0.05)*S, PAD.y*S, 0.10*S, 0.012*S, 3); ctx.fill();
+
+ // beacon glow + core
+ const bx = BEACON.x*S, by = BEACON.y*S, br = BEACON.r*S;
+ const grd = ctx.createRadialGradient(bx,by,0, bx,by,br*3.2);
+ grd.addColorStop(0, "rgba(73,227,192,0.45)");
+ grd.addColorStop(1, "rgba(73,227,192,0)");
+ ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(bx,by,br*3.2,0,Math.PI*2); ctx.fill();
+ ctx.fillStyle = COL.beacon; ctx.beginPath(); ctx.arc(bx,by,br,0,Math.PI*2); ctx.fill();
+
+ // rockets
+ if(pop){
+  for(const rk of pop.rockets){
+   const x = rk.pos.x*S, y = rk.pos.y*S;
+   if(rk.completed){
+    ctx.fillStyle = COL.beacon; ctx.beginPath(); ctx.arc(x,y,3.5,0,Math.PI*2); ctx.fill();
+    continue;
+   }
+   if(rk.crashed){
+    ctx.globalAlpha = 0.5; ctx.fillStyle = COL.crashed;
+    ctx.beginPath(); ctx.arc(x,y,2.2,0,Math.PI*2); ctx.fill(); ctx.globalAlpha = 1;
+    continue;
+   }
+   const closeness = Math.min(1, Math.max(0, 1 - rk.dist/START_DIST));
+   const col = lerpColor(COL.ember, COL.spark, closeness);
+   if(TRAILS && rk.trail.length>1){
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.28; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(rk.trail[0].x*S, rk.trail[0].y*S);
+    for(let i=1;i<rk.trail.length;i++) ctx.lineTo(rk.trail[i].x*S, rk.trail[i].y*S);
+    ctx.stroke(); ctx.globalAlpha = 1;
+   }
+   ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x,y,3,0,Math.PI*2); ctx.fill();
+  }
+ }
+}
+
+/* ---- sparkline: closest distance per generation ---- */
+const sparkC = document.getElementById("spark");
+const sctx = sparkC.getContext("2d");
+function sizeSpark(){
+ const r = sparkC.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio||1);
+ sparkC.width = r.width*dpr; sparkC.height = r.height*dpr; sctx.setTransform(dpr,0,0,dpr,0,0);
+ drawSpark();
+}
+function drawSpark(){
+ const w = sparkC.getBoundingClientRect().width, h = sparkC.getBoundingClientRect().height;
+ sctx.clearRect(0,0,w,h);
+ const pad = 6;
+ // beacon (solved) line
+ const yFor = d => { const t = Math.min(1, d/START_DIST); return pad + t*(h-2*pad); };
+ sctx.strokeStyle = "rgba(73,227,192,0.35)"; sctx.setLineDash([4,4]); sctx.lineWidth = 1;
+ sctx.beginPath(); sctx.moveTo(pad, yFor(BEACON.r)); sctx.lineTo(w-pad, yFor(BEACON.r)); sctx.stroke();
+ sctx.setLineDash([]);
+ if(history.length === 0) return;
+ const n = Math.max(history.length, 2);
+ sctx.strokeStyle = COL.spark; sctx.lineWidth = 2; sctx.beginPath();
+ for(let i=0;i<history.length;i++){
+  const x = pad + (i/(n-1))*(w-2*pad);
+  const y = yFor(history[i]);
+  i===0 ? sctx.moveTo(x,y) : sctx.lineTo(x,y);
+ }
+ sctx.stroke();
+ const lx = pad + ((history.length-1)/(n-1))*(w-2*pad);
+ sctx.fillStyle = COL.spark; sctx.beginPath(); sctx.arc(lx, yFor(history[history.length-1]), 3, 0, Math.PI*2); sctx.fill();
+}
+
+/* ================= UI WIRING ================= */
+function fmtPct(d){ return Math.round(Math.min(1, Math.max(0,1 - d/START_DIST))*100) + "%"; }
+
+let lastScore = 0;
+function updateScore(lock){
+ const s = computeScore();
+ const big = document.getElementById("scoreBig");
+ big.textContent = s.toLocaleString();
+ if(s !== lastScore){ big.classList.remove("pulse"); void big.offsetWidth; big.classList.add("pulse"); lastScore = s; }
+ const note = document.getElementById("scoreNote");
+ if(state.solvedGen !== null) note.textContent = "Solved in generation " + state.solvedGen + " ";
+ else if(pop && pop.gen>1) note.textContent = "Not solved yet · closest approach " + fmtPct(state.bestDistEver);
+ else note.textContent = "Launch the swarm to score.";
+
+ if(lock && s > state.sessionBest){
+  state.sessionBest = s; state.sessionBestSolved = state.solvedGen !== null;
+  document.getElementById("sessionBest").textContent = s.toLocaleString();
+ }
+}
+function updateTelemetry(){
+ document.getElementById("tGen").textContent  = pop ? Math.min(pop.gen, state.maxGens) : "—";
+ let alive = 0; if(pop) for(const r of pop.rockets) if(!r.crashed && !r.completed) alive++;
+ document.getElementById("tAlive").textContent = pop ? alive : "—";
+ document.getElementById("tClose").textContent = state.bestDistEver===Infinity ? "—" : fmtPct(state.bestDistEver);
+ const st = document.getElementById("tStatus");
+ if(state.solvedGen !== null) st.textContent = "Solved!";
+ else if(finished) st.textContent = "Out of budget";
+ else if(running) st.textContent = "Evolving…";
+ else st.textContent = pop && pop.gen>1 ? "Paused" : "Ready";
+
+ const dot = document.getElementById("statusDot"), text = document.getElementById("statusText");
+ if(state.solvedGen !== null){ dot.className = "dot solved"; text.textContent = "Solved in gen " + state.solvedGen; }
+ else if(running){ dot.className = "dot"; text.textContent = "Generation " + Math.min(pop.gen, state.maxGens) + " of " + state.maxGens; }
+ else if(finished){ dot.className = "dot"; text.textContent = "Budget used — closest " + fmtPct(state.bestDistEver); }
+ else { dot.className = "dot idle"; text.textContent = "Ready — press Launch"; }
+}
+function updateControls(){
+ const b = document.getElementById("launch");
+ if(running) b.textContent = "Pause";
+ else if(finished) b.textContent = "Launch evolution";
+ else if(pop && (pop.gen>1 || stepCount>0)) b.textContent = "Resume";
+ else b.textContent = "Launch evolution";
+ document.getElementById("attempts").textContent = state.attempts;
+}
+
+// ---- attempt lifecycle ----
+function resetAttempt(){
+ running = false; finished = false; attemptCounted = false;
+ state.bestDistEver = Infinity; state.solvedGen = null;
+ stepCount = 0; history = [];
+ TRAILS = state.popSize <= 200;
+ pop = new Population();
+ document.getElementById("celebrate").classList.remove("show");
+ lastScore = -1;
+ updateScore(false); updateTelemetry(); updateControls(); drawSpark(); render();
+}
+function rebuildMap(resetSession){
+ state.obstacles = buildObstacles(state.level, state.seed);
+ document.getElementById("seedShow").textContent = "#" + state.seed;
+ if(resetSession){
+  state.sessionBest = 0; state.sessionBestSolved = false; state.attempts = 0;
+  document.getElementById("sessionBest").textContent = "0";
+ }
+ resetAttempt();
+}
+function launch(){
+ if(running){ running = false; updateControls(); updateTelemetry(); return; }
+ if(finished) resetAttempt();
+ if(!attemptCounted){ state.attempts++; attemptCounted = true; document.getElementById("attempts").textContent = state.attempts; }
+ running = true; finished = false;
+ updateControls(); updateTelemetry();
+}
+function skip(){
+ if(finished) resetAttempt();
+ if(!attemptCounted){ state.attempts++; attemptCounted = true; }
+ running = true;
+ let guard = state.maxGens * state.lifespan + 5000;
+ while(running && guard-- > 0) tick();
+ render();
+}
+
+// ---- main loop ----
+function frame(){
+ if(running){
+  for(let i=0;i<state.stepsPerFrame && running;i++) tick();
+ }
+ render();
+ raf = requestAnimationFrame(frame);
+}
+
+// ---- sliders ----
+function fillTrack(el){
+ const min=+el.min, max=+el.max, v=+el.value;
+ el.style.setProperty("--fill", ((v-min)/(max-min)*100)+"%");
+}
+document.querySelectorAll(".field[data-key]").forEach(field=>{
+ const key = field.dataset.key;
+ const input = field.querySelector("input[type=range]");
+ const val = field.querySelector(".val");
+ const isPct = field.dataset.pct === "1";
+ input.min = field.dataset.min; input.max = field.dataset.max; input.step = field.dataset.step;
+ input.value = state[key];
+ const show = ()=> val.textContent = isPct ? (Math.round(state[key]*1000)/10)+"%" : state[key];
+ show(); fillTrack(input);
+ input.addEventListener("input", ()=>{
+  state[key] = +input.value; show(); fillTrack(input);
+  resetAttempt();
+ });
+});
+
+// ---- speed segmented control ----
+document.getElementById("speedSeg").addEventListener("click", e=>{
+ const b = e.target.closest("button"); if(!b) return;
+ state.stepsPerFrame = +b.dataset.spf;
+ document.querySelectorAll("#speedSeg button").forEach(x=>x.setAttribute("aria-pressed", x===b));
+});
+
+// ---- mission setup ----
+const levelSel = document.getElementById("level");
+levelSel.value = String(state.level);
+levelSel.addEventListener("change", ()=>{ state.level = +levelSel.value; rebuildMap(true); });
+
+const seedInput = document.getElementById("seed");
+seedInput.value = state.seed;
+seedInput.addEventListener("change", ()=>{
+ let v = parseInt(seedInput.value,10); if(!Number.isFinite(v)) v = 1;
+ v = Math.min(99999, Math.max(1, v)); seedInput.value = v; state.seed = v; rebuildMap(true);
+});
+document.getElementById("randSeed").addEventListener("click", ()=>{
+ state.seed = Math.floor(Math.random()*99999)+1; seedInput.value = state.seed; rebuildMap(true);
+});
+
+// ---- run buttons ----
+document.getElementById("launch").addEventListener("click", launch);
+document.getElementById("reset").addEventListener("click", resetAttempt);
+document.getElementById("skip").addEventListener("click", skip);
+
+// ---- leaderboard (in-memory for this browser session) ----
+const board = [];
+function renderBoard(){
+ const ol = document.getElementById("lbList");
+ if(board.length === 0){ ol.innerHTML = '<li class="empty">No scores recorded yet.</li>'; return; }
+ board.sort((a,b)=>b.score - a.score);
+ ol.innerHTML = board.slice(0,8).map((e,i)=>
+  `<li class="${i===0?'lead':''}"><span class="rank">${i+1}</span><span class="nm">${e.name}</span><span class="sc">${e.score.toLocaleString()}${e.solved?' ':''}</span></li>`
+ ).join("");
+}
+document.getElementById("recordBtn").addEventListener("click", ()=>{
+ const name = (document.getElementById("teamName").value || "Team").trim().slice(0,18) || "Team";
+ if(state.sessionBest <= 0){ return; }
+ board.push({ name, score: state.sessionBest, solved: state.sessionBestSolved });
+ renderBoard();
+});
+document.getElementById("clearLb").addEventListener("click", ()=>{ board.length = 0; renderBoard(); });
+
+// ---- boot ----
+new ResizeObserver(()=>{ resizeCanvas(); sizeSpark(); }).observe(document.getElementById("arenaWrap"));
+rebuildMap(true);
+resizeCanvas(); sizeSpark();
+frame();
+</script>
+</body>
+</html>
